@@ -1,0 +1,14 @@
+# Terraform state files (contain sensitive data)
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+terraform/terraform.tfstate
+terraform/terraform.tfstate.backup
+
+# SSH keys (never commit private keys)
+*.pem
+
+# macOS
+.DS_Store
+
+# Environment variable files
+.env

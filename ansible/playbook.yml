@@ -1,0 +1,94 @@
+---
+- name: Configure Minecraft Server
+  hosts: minecraft
+  become: true
+
+  vars:
+    minecraft_dir: /home/ubuntu/minecraft
+    minecraft_jar_url: "https://piston-data.mojang.com/v1/objects/e6ec2f64e6080b9b5d9b471b291c33cc7f509733/server.jar"
+    java_xmx: "900M"
+    java_xms: "900M"
+
+  tasks:
+
+    - name: Update and upgrade apt packages
+      apt:
+        update_cache: yes
+        upgrade: yes
+
+    - name: Install Java 21
+      apt:
+        name: openjdk-21-jre-headless
+        state: present
+
+    - name: Create minecraft directory
+      file:
+        path: "{{ minecraft_dir }}"
+        state: directory
+        owner: ubuntu
+        group: ubuntu
+        mode: "0755"
+
+    - name: Download Minecraft server jar
+      get_url:
+        url: "{{ minecraft_jar_url }}"
+        dest: "{{ minecraft_dir }}/server.jar"
+        owner: ubuntu
+        group: ubuntu
+        mode: "0644"
+
+    - name: Accept Minecraft EULA
+      copy:
+        content: "eula=true\n"
+        dest: "{{ minecraft_dir }}/eula.txt"
+        owner: ubuntu
+        group: ubuntu
+        mode: "0644"
+
+    - name: Create systemd service for Minecraft
+      copy:
+        dest: /etc/systemd/system/minecraft.service
+        content: |
+          [Unit]
+          Description=Minecraft Server
+          After=network.target
+
+          [Service]
+          User=ubuntu
+          WorkingDirectory={{ minecraft_dir }}
+          ExecStart=/usr/bin/java -Xmx{{ java_xmx }} -Xms{{ java_xms }} -jar server.jar nogui
+          ExecStop=/bin/kill -SIGTERM $MAINPID
+          Restart=always
+          RestartSec=10
+
+          [Install]
+          WantedBy=multi-user.target
+        mode: "0644"
+
+    - name: Reload systemd daemon
+      systemd:
+        daemon_reload: yes
+
+    - name: Enable and start Minecraft service
+      systemd:
+        name: minecraft
+        enabled: yes
+        state: started
+
+    - name: Wait for Minecraft to finish starting (up to 90s)
+      wait_for:
+        port: 25565
+        host: "{{ inventory_hostname }}"
+        delay: 10
+        timeout: 90
+      delegate_to: localhost
+      become: false
+
+    - name: Confirm Minecraft service is running
+      systemd:
+        name: minecraft
+      register: minecraft_status
+
+    - name: Print service status
+      debug:
+        msg: "Minecraft service is {{ minecraft_status.status.ActiveState }}"
